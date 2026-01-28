@@ -38,30 +38,26 @@ create or replace function complete_task(p_user uuid, p_task uuid)
 returns jsonb language plpgsql as $$
 declare
   v_points int;
-  v_task_points int;
-  v_status text;
+  v_task_points int := 0;
+  v_updated_count int;
 begin
-  select status, points into v_status, v_task_points from tasks where id = p_task for update;
-  if v_status is null then
-    return jsonb_build_object('ok', false, 'error', 'task_not_found');
+  -- Try to atomically mark the task completed and get its points
+  update tasks
+    set status = 'completed', completed_at = now()
+    where id = p_task and (status is distinct from 'completed')
+    returning points into v_task_points;
+
+  GET DIAGNOSTICS v_updated_count = ROW_COUNT;
+  if v_updated_count = 0 then
+    return jsonb_build_object('ok', false, 'error', 'task_not_found_or_already_completed');
   end if;
 
-  if v_status = 'completed' then
-    return jsonb_build_object('ok', false, 'error', 'already_completed');
-  end if;
-
-  -- mark task completed
-  update tasks set status = 'completed', completed_at = now() where id = p_task;
-
-  -- add points to user
-  if v_task_points is null then
-    v_task_points := 0;
-  end if;
-
-  update users set points = coalesce(points,0) + v_task_points where id = p_user returning points into v_points;
+  -- add points to user (idempotent if points is null)
+  update users set points = coalesce(points,0) + coalesce(v_task_points,0) where id = p_user returning points into v_points;
 
   -- insert activity
-  insert into activities (user_id, type, message, data) values (p_user, 'task_completed', 'Task completed', jsonb_build_object('task_id', p_task, 'points', v_task_points));
+  insert into activities (user_id, type, message, data)
+    values (p_user, 'task_completed', 'Task completed', jsonb_build_object('task_id', p_task, 'points', v_task_points));
 
   return jsonb_build_object('ok', true, 'user_points', v_points, 'task_points', v_task_points);
 end;
