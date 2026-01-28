@@ -28,157 +28,108 @@
 import { useState, useEffect } from 'react';
 import { supabase } from './src/lib/supabase';
 import { DashboardPro as Dashboard } from './components/DashboardPro';
-  // Initialize data: prefer Supabase, fallback to localStorage
-  useEffect(() => {
-    const loadInitial = async () => {
-      // Helper to map DB rows to client shapes
-      const mapDbUser = (u: any): Member => ({
-        id: u.id,
-        name: u.name,
-        avatar: u.avatar || '👤',
-        points: u.points || 0,
-        color: (u as any).color || '#28AC71',
-        monthlyPoints: u.monthly_points || 0,
-        lastMonthReset: u.last_month_reset || new Date().toISOString().split('T')[0],
-        level: u.level || 1,
-        experience: u.experience || 0,
-        badges: (u.badges as string[]) || [],
-      });
+import { Logo } from './components/Logo';
+import { NotificationBell } from './components/NotificationBell';
+import { UserAvatar } from './components/UserAvatar';
+import { MyTasks } from './components/MyTasks';
+import { TaskList } from './components/TaskList';
+import { Members } from './components/Members';
+import { Notifications } from './components/Notifications';
+import { Profile } from './components/Profile';
+import { Settings } from './components/Settings';
+import { LazyStatistics, LazyRewards, LazyAchievements } from './components/LazyComponents';
 
-      const mapDbTask = (t: any): Task => ({
-        id: t.id,
-        title: t.title,
-        description: t.description || '',
-        assignedTo: t.assigned_to || '',
-        dueDate: t.due_date || '',
-        status: (t.status as Task['status']) || 'pending',
-        points: t.points || 0,
-        category: t.category || '',
-        createdAt: t.created_at || new Date().toISOString(),
-        urgency: (t.urgency as Task['urgency']) || 'medium',
-        type: t.type || '',
-        recurrence: (t.recurrence as Task['recurrence']) || 'puntual',
-        nextRecurrenceDate: t.next_recurrence_date || undefined,
-        emoji: t.emoji || undefined,
-        comments: t.comments || [],
-        completedAt: t.completed_at || undefined,
-      });
+import {
+  Menu,
+  X,
+  Home,
+  ClipboardCheck,
+  ListTodo,
+  BarChart3,
+  Users,
+  Gift,
+  Award,
+  Bell,
+  User,
+  Settings as SettingsIcon,
+  Sun,
+  Moon,
+} from 'lucide-react';
 
-      const mapDbReward = (r: any): Reward => ({
-        id: r.id,
-        title: r.title,
-        description: r.description || '',
-        pointsCost: r.points_cost || r.pointsCost || 0,
-        icon: r.icon || '🎁',
-      });
+// Shared domain types exported for other components
+export type Badge = {
+  id: string;
+  name: string;
+  description: string;
+  icon: string;
+  condition: string;
+  rarity: 'common' | 'rare' | 'epic' | 'legendary';
+};
 
-      const mapDbRedemption = (rd: any): RewardRedemption => ({
-        id: rd.id,
-        rewardId: rd.reward_id,
-        rewardTitle: rd.reward_title || rd.reward_title || '',
-        rewardIcon: rd.reward_icon || rd.reward_icon || '',
-        memberId: rd.user_id || rd.member_id || '',
-        memberName: rd.member_name || '',
-        memberAvatar: rd.member_avatar || '',
-        memberColor: rd.member_color || '',
-        pointsSpent: rd.points_spent || rd.pointsSpent || 0,
-        redeemedAt: rd.redeemed_at || rd.redeemedAt || new Date().toISOString(),
-        status: rd.status || 'pending',
-      });
+export type Member = {
+  id: string;
+  name: string;
+  avatar: string;
+  points: number;
+  color: string;
+  monthlyPoints: number;
+  lastMonthReset?: string;
+  level: number;
+  experience: number;
+  badges: string[];
+};
 
-      const mapDbNotification = (n: any): Notification => ({
-        id: n.id,
-        type: n.type,
-        message: n.message,
-        date: n.created_at || new Date().toISOString(),
-        read: !!n.read,
-        taskId: n.data?.task_id || n.task_id || undefined,
-        memberId: n.user_id || n.member_id || undefined,
-        badgeId: n.data?.badge_id || undefined,
-        rewardId: n.data?.reward_id || undefined,
-        actionUrl: n.data?.actionUrl || undefined,
-      });
+export type Task = {
+  id: string;
+  title: string;
+  description: string;
+  assignedTo: string;
+  dueDate: string;
+  status: 'pending' | 'in-progress' | 'completed' | 'overdue';
+  points: number;
+  category: string;
+  createdAt: string;
+  urgency: 'low' | 'medium' | 'high';
+  type: string;
+  recurrence: 'puntual' | 'diaria' | 'semanal' | 'mensual';
+  nextRecurrenceDate?: string;
+  emoji?: string;
+  comments: any[];
+  completedAt?: string;
+};
 
-      try {
-        if (supabase) {
-          const [mRes, tRes, rRes, redRes, nRes, ctRes, aRes, hRes] = await Promise.all([
-            supabase.from('users').select('*'),
-            supabase.from('tasks').select('*'),
-            supabase.from('rewards').select('*'),
-            supabase.from('reward_redemptions').select('*'),
-            supabase.from('notifications').select('*').order('created_at', { ascending: false }).limit(200),
-            supabase.from('task_templates').select('*'),
-            supabase.from('activities').select('*').order('timestamp', { ascending: false }).limit(200),
-            supabase.from('home_config').select('*').limit(1),
-          ])
+export type Reward = {
+  id: string;
+  title: string;
+  description: string;
+  pointsCost: number;
+  icon: string;
+};
 
-          if (!mRes.error && mRes.data && mRes.data.length > 0) {
-            setMembers(mRes.data.map(mapDbUser))
-          }
+export type TaskTemplate = {
+  id: string;
+  name: string;
+  description: string;
+  tasks: Omit<Task, 'id' | 'assignedTo' | 'createdAt' | 'comments' | 'completedAt'>[];
+  icon: string;
+};
 
-          if (!tRes.error && tRes.data) {
-            setTasks(tRes.data.map(mapDbTask))
-          }
+export type Activity = {
+  id: string;
+  type: string;
+  memberId: string | null;
+  message: string;
+  timestamp: string;
+  data?: Record<string, unknown> | null;
+};
 
-          if (!rRes.error && rRes.data) {
-            setRewards(rRes.data.map(mapDbReward))
-          }
-
-          if (!redRes.error && redRes.data) {
-            setRedemptions(redRes.data.map(mapDbRedemption))
-          }
-
-          if (!nRes.error && nRes.data) {
-            setNotifications(nRes.data.map(mapDbNotification))
-          }
-
-          if (!ctRes.error && ctRes.data) {
-            setCustomRoutines(ctRes.data.map((c: any) => ({ id: c.id, name: c.name, description: c.description, tasks: c.metadata || [], icon: c.icon || '' }))))
-          }
-
-          if (!aRes.error && aRes.data) {
-            setActivities(aRes.data || [])
-          }
-
-          if (!hRes.error && hRes.data && hRes.data.length > 0) {
-            const hc = hRes.data[0]
-            setHomeConfig({ name: hc.name || 'Mi Hogar', welcomeMessage: hc.welcome_message || 'Bienvenido' })
-          }
-
-          setIsDataLoaded(true)
-          return
-        }
-      } catch (err) {
-        console.warn('Supabase initial load failed, falling back to localStorage', err)
-      }
-
-      // Fallback to localStorage if Supabase unavailable or returned no data
-      const storedMembers = localStorage.getItem('homely_members');
-      const storedTasks = localStorage.getItem('homely_tasks');
-      const storedRewards = localStorage.getItem('homely_rewards');
-      const storedRedemptions = localStorage.getItem('homely_redemptions');
-      const storedNotifications = localStorage.getItem('homely_notifications');
-      const storedCustomRoutines = localStorage.getItem('homely_custom_routines');
-      const storedHomeConfig = localStorage.getItem('homely_home_config');
-
-      if (storedMembers) {
-        const parsedMembers = JSON.parse(storedMembers);
-        setMembers(parsedMembers);
-      }
-
-      if (storedTasks) setTasks(JSON.parse(storedTasks));
-      if (storedRewards) setRewards(JSON.parse(storedRewards));
-      if (storedRedemptions) setRedemptions(JSON.parse(storedRedemptions));
-      if (storedNotifications) setNotifications(JSON.parse(storedNotifications));
-      if (storedCustomRoutines) setCustomRoutines(JSON.parse(storedCustomRoutines));
-      if (storedHomeConfig) setHomeConfig(JSON.parse(storedHomeConfig));
-
-      setIsDataLoaded(true);
-    };
-
-    loadInitial();
-  }, []);
-  memberName: string;
+export type RewardRedemption = {
+  id: string;
+  rewardId: string;
+  rewardTitle?: string;
+  rewardIcon?: string;
+  memberId?: string;
+  memberName?: string;
   memberAvatar: string;
   memberColor: string;
   pointsSpent: number;
@@ -654,6 +605,131 @@ function App() {
     setIsDataLoaded(true);
   }, []);
 
+  // Attempt to load authoritative data from Supabase and override local defaults when available
+  useEffect(() => {
+    const loadFromSupabase = async () => {
+      if (!supabase) return;
+
+      const mapDbUser = (u: any): Member => ({
+        id: u.id,
+        name: u.name,
+        avatar: u.avatar || '👤',
+        points: u.points || 0,
+        color: u.color || '#28AC71',
+        monthlyPoints: u.monthly_points || 0,
+        lastMonthReset: u.last_month_reset || new Date().toISOString().split('T')[0],
+        level: u.level || 1,
+        experience: u.experience || 0,
+        badges: (u.badges as string[]) || [],
+      });
+
+      const mapDbTask = (t: any): Task => ({
+        id: t.id,
+        title: t.title,
+        description: t.description || '',
+        assignedTo: t.assigned_to || '',
+        dueDate: t.due_date || '',
+        status: (t.status as Task['status']) || 'pending',
+        points: t.points || 0,
+        category: t.category || '',
+        createdAt: t.created_at || new Date().toISOString(),
+        urgency: (t.urgency as Task['urgency']) || 'medium',
+        type: t.type || '',
+        recurrence: (t.recurrence as Task['recurrence']) || 'puntual',
+        nextRecurrenceDate: t.next_recurrence_date || undefined,
+        emoji: t.emoji || undefined,
+        comments: t.comments || [],
+        completedAt: t.completed_at || undefined,
+      });
+
+      const mapDbReward = (r: any): Reward => ({
+        id: r.id,
+        title: r.title,
+        description: r.description || '',
+        pointsCost: r.points_cost || r.pointsCost || 0,
+        icon: r.icon || '🎁',
+      });
+
+      const mapDbRedemption = (rd: any): RewardRedemption => ({
+        id: rd.id,
+        rewardId: rd.reward_id,
+        rewardTitle: rd.reward_title || '',
+        rewardIcon: rd.reward_icon || '',
+        memberId: rd.user_id || rd.member_id || '',
+        memberName: rd.member_name || '',
+        memberAvatar: rd.member_avatar || '',
+        memberColor: rd.member_color || '',
+        pointsSpent: rd.points_spent || rd.pointsSpent || 0,
+        redeemedAt: rd.redeemed_at || rd.redeemedAt || new Date().toISOString(),
+        status: rd.status || 'pending',
+      });
+
+      const mapDbNotification = (n: any): Notification => ({
+        id: n.id,
+        type: n.type,
+        message: n.message,
+        date: n.created_at || new Date().toISOString(),
+        read: !!n.read,
+        taskId: n.data?.task_id || n.task_id || undefined,
+        memberId: n.user_id || n.member_id || undefined,
+        badgeId: n.data?.badge_id || undefined,
+        rewardId: n.data?.reward_id || undefined,
+        actionUrl: n.data?.actionUrl || undefined,
+      });
+
+      try {
+        const [mRes, tRes, rRes, redRes, nRes, ctRes, aRes, hRes] = await Promise.all([
+          supabase.from('users').select('*'),
+          supabase.from('tasks').select('*'),
+          supabase.from('rewards').select('*'),
+          supabase.from('reward_redemptions').select('*'),
+          supabase
+            .from('notifications')
+            .select('*')
+            .order('created_at', { ascending: false })
+            .limit(200),
+          supabase.from('task_templates').select('*'),
+          supabase
+            .from('activities')
+            .select('*')
+            .order('timestamp', { ascending: false })
+            .limit(200),
+          supabase.from('home_config').select('*').limit(1),
+        ]);
+
+        if (!mRes.error && mRes.data && mRes.data.length > 0) setMembers(mRes.data.map(mapDbUser));
+        if (!tRes.error && tRes.data) setTasks(tRes.data.map(mapDbTask));
+        if (!rRes.error && rRes.data) setRewards(rRes.data.map(mapDbReward));
+        if (!redRes.error && redRes.data) setRedemptions(redRes.data.map(mapDbRedemption));
+        if (!nRes.error && nRes.data) setNotifications(nRes.data.map(mapDbNotification));
+        if (!ctRes.error && ctRes.data)
+          setCustomRoutines(
+            ctRes.data.map((c: any) => ({
+              id: c.id,
+              name: c.name,
+              description: c.description,
+              tasks: c.metadata || [],
+              icon: c.icon || '',
+            }))
+          );
+        if (!aRes.error && aRes.data) setActivities(aRes.data || []);
+        if (!hRes.error && hRes.data && hRes.data.length > 0) {
+          const hc = hRes.data[0];
+          setHomeConfig({
+            name: hc.name || 'Mi Hogar',
+            welcomeMessage: hc.welcome_message || 'Bienvenido',
+          });
+        }
+
+        setIsDataLoaded(true);
+      } catch (err) {
+        console.warn('Supabase initial load failed', err);
+      }
+    };
+
+    loadFromSupabase();
+  }, []);
+
   // Save to localStorage when data changes
   useEffect(() => {
     if (members.length > 0) {
@@ -662,13 +738,23 @@ function App() {
       // Persist to Supabase (best-effort, bulk upsert)
       (async () => {
         try {
-          if (!supabase) return
-          const payload = members.map((m) => ({ id: m.id, name: m.name, avatar: m.avatar, points: m.points || 0, monthly_points: m.monthlyPoints || 0, last_month_reset: m.lastMonthReset || null, level: m.level || 1, experience: m.experience || 0, badges: m.badges || [] }))
-          await supabase.from('users').upsert(payload)
+          if (!supabase) return;
+          const payload = members.map((m) => ({
+            id: m.id,
+            name: m.name,
+            avatar: m.avatar,
+            points: m.points || 0,
+            monthly_points: m.monthlyPoints || 0,
+            last_month_reset: m.lastMonthReset || null,
+            level: m.level || 1,
+            experience: m.experience || 0,
+            badges: m.badges || [],
+          }));
+          await supabase.from('users').upsert(payload);
         } catch (err) {
-          console.warn('persist members to supabase failed', err)
+          console.warn('persist members to supabase failed', err);
         }
-      })()
+      })();
     }
   }, [members]);
 
@@ -679,13 +765,30 @@ function App() {
       // Persist to Supabase (best-effort, bulk upsert)
       (async () => {
         try {
-          if (!supabase) return
-          const payload = tasks.map((t) => ({ id: t.id, title: t.title, description: t.description || null, assigned_to: t.assignedTo || null, due_date: t.dueDate || null, status: t.status, points: t.points || 0, category: t.category || null, created_at: t.createdAt || null, urgency: t.urgency || null, type: t.type || null, recurrence: t.recurrence || null, next_recurrence_date: (t as any).nextRecurrenceDate || null, emoji: t.emoji || null, comments: t.comments || null, completed_at: (t as any).completedAt || null }))
-          await supabase.from('tasks').upsert(payload)
+          if (!supabase) return;
+          const payload = tasks.map((t) => ({
+            id: t.id,
+            title: t.title,
+            description: t.description || null,
+            assigned_to: t.assignedTo || null,
+            due_date: t.dueDate || null,
+            status: t.status,
+            points: t.points || 0,
+            category: t.category || null,
+            created_at: t.createdAt || null,
+            urgency: t.urgency || null,
+            type: t.type || null,
+            recurrence: t.recurrence || null,
+            next_recurrence_date: (t as any).nextRecurrenceDate || null,
+            emoji: t.emoji || null,
+            comments: t.comments || null,
+            completed_at: (t as any).completedAt || null,
+          }));
+          await supabase.from('tasks').upsert(payload);
         } catch (err) {
-          console.warn('persist tasks to supabase failed', err)
+          console.warn('persist tasks to supabase failed', err);
         }
-      })()
+      })();
     }
   }, [tasks]);
 
@@ -696,13 +799,19 @@ function App() {
       // Persist to Supabase (best-effort)
       (async () => {
         try {
-          if (!supabase) return
-          const payload = rewards.map((r) => ({ id: r.id, title: r.title, description: r.description || null, points_cost: r.pointsCost || r.points_cost || 0, icon: r.icon || null }))
-          await supabase.from('rewards').upsert(payload)
+          if (!supabase) return;
+          const payload = rewards.map((r: any) => ({
+            id: r.id,
+            title: r.title,
+            description: r.description || null,
+            points_cost: r.pointsCost || (r as any).points_cost || 0,
+            icon: r.icon || null,
+          }));
+          await supabase.from('rewards').upsert(payload);
         } catch (err) {
-          console.warn('persist rewards to supabase failed', err)
+          console.warn('persist rewards to supabase failed', err);
         }
-      })()
+      })();
     }
   }, [rewards]);
 
@@ -713,13 +822,20 @@ function App() {
       // Persist to Supabase (best-effort)
       (async () => {
         try {
-          if (!supabase) return
-          const payload = redemptions.map((r) => ({ id: r.id, reward_id: r.rewardId, user_id: r.memberId, points_spent: r.pointsSpent || 0, status: r.status || 'pending', redeemed_at: r.redeemedAt || null }))
-          await supabase.from('reward_redemptions').upsert(payload)
+          if (!supabase) return;
+          const payload = redemptions.map((r) => ({
+            id: r.id,
+            reward_id: r.rewardId,
+            user_id: r.memberId,
+            points_spent: r.pointsSpent || 0,
+            status: r.status || 'pending',
+            redeemed_at: r.redeemedAt || null,
+          }));
+          await supabase.from('reward_redemptions').upsert(payload);
         } catch (err) {
-          console.warn('persist redemptions to supabase failed', err)
+          console.warn('persist redemptions to supabase failed', err);
         }
-      })()
+      })();
     }
   }, [redemptions, isDataLoaded]);
 
@@ -729,13 +845,21 @@ function App() {
     // Persist to Supabase (best-effort)
     (async () => {
       try {
-        if (!supabase) return
-        const payload = notifications.map((n) => ({ id: n.id, user_id: (n as any).memberId || null, type: n.type, message: n.message, data: n as any, read: !!n.read, created_at: n.date }))
-        await supabase.from('notifications').upsert(payload)
+        if (!supabase) return;
+        const payload = notifications.map((n) => ({
+          id: n.id,
+          user_id: (n as any).memberId || null,
+          type: n.type,
+          message: n.message,
+          data: n as any,
+          read: !!n.read,
+          created_at: n.date,
+        }));
+        await supabase.from('notifications').upsert(payload);
       } catch (err) {
-        console.warn('persist notifications to supabase failed', err)
+        console.warn('persist notifications to supabase failed', err);
       }
-    })()
+    })();
   }, [notifications]);
 
   useEffect(() => {
@@ -744,13 +868,19 @@ function App() {
     // Persist to Supabase (best-effort)
     (async () => {
       try {
-        if (!supabase) return
-        const payload = customRoutines.map((r) => ({ id: r.id, name: r.name, description: r.description || null, metadata: r.tasks || null, icon: r.icon || null }))
-        await supabase.from('task_templates').upsert(payload)
+        if (!supabase) return;
+        const payload = customRoutines.map((r) => ({
+          id: r.id,
+          name: r.name,
+          description: r.description || null,
+          metadata: r.tasks || null,
+          icon: r.icon || null,
+        }));
+        await supabase.from('task_templates').upsert(payload);
       } catch (err) {
-        console.warn('persist custom routines to supabase failed', err)
+        console.warn('persist custom routines to supabase failed', err);
       }
-    })()
+    })();
   }, [customRoutines]);
 
   useEffect(() => {
@@ -769,12 +899,16 @@ function App() {
       // Persist to Supabase (best-effort). Use a stable id for the single config row.
       (async () => {
         try {
-          if (!supabase) return
-          await supabase.from('home_config').upsert([{ id: 'default', name: homeConfig.name, welcome_message: homeConfig.welcomeMessage }])
+          if (!supabase) return;
+          await supabase
+            .from('home_config')
+            .upsert([
+              { id: 'default', name: homeConfig.name, welcome_message: homeConfig.welcomeMessage },
+            ]);
         } catch (err) {
-          console.warn('persist homeConfig to supabase failed', err)
+          console.warn('persist homeConfig to supabase failed', err);
         }
-      })()
+      })();
     }
   }, [homeConfig]);
 
@@ -797,55 +931,71 @@ function App() {
     // Try to persist activity to Supabase (best-effort)
     (async () => {
       try {
-        if (!supabase) return
-        await supabase.from('activities').insert([{ id: newActivity.id, user_id: memberId || null, type: newActivity.type, message: newActivity.message, data: newActivity.data || null, timestamp: newActivity.timestamp }])
+        if (!supabase) return;
+        await supabase.from('activities').insert([
+          {
+            id: newActivity.id,
+            user_id: memberId || null,
+            type: newActivity.type,
+            message: newActivity.message,
+            data: newActivity.data || null,
+            timestamp: newActivity.timestamp,
+          },
+        ]);
       } catch (err) {
-        console.warn('Failed to persist activity to Supabase', err)
+        console.warn('Failed to persist activity to Supabase', err);
       }
-    })()
+    })();
   };
 
   // ----------------- Ejemplos PR-ready para migración a Supabase -----------------
   // Nota: estos helpers son ejemplos. Reemplazar handlers actuales por llamadas
   // a estas funciones y sincronizar el estado React con la respuesta de la DB.
 
-  const loadMembersFromSupabase = async () => {
-    try {
-      const { data, error } = await supabase.from('users').select('*')
-      if (error) throw error
-      setMembers(data || [])
-    } catch (err) {
-      console.error('loadMembersFromSupabase error', err)
-    }
-  }
+  // NOTE: individual loaders exist in the mount effect; helper removed to avoid unused declarations
 
   const addTaskToSupabase = async (task: Omit<Task, 'id' | 'createdAt'>) => {
     try {
       const { data, error } = await supabase
         .from('tasks')
-        .insert([{ title: task.title, description: task.description, assigned_to: task.assignedTo || null, due_date: task.dueDate || null, status: task.status, points: task.points, category: task.category, urgency: task.urgency, type: task.type, recurrence: task.recurrence }])
-        .select()
-      if (error) throw error
-      const created = data?.[0]
-      if (created) setTasks(prev => [created as Task, ...prev])
-      return created
+        .insert([
+          {
+            title: task.title,
+            description: task.description,
+            assigned_to: task.assignedTo || null,
+            due_date: task.dueDate || null,
+            status: task.status,
+            points: task.points,
+            category: task.category,
+            urgency: task.urgency,
+            type: task.type,
+            recurrence: task.recurrence,
+          },
+        ])
+        .select();
+      if (error) throw error;
+      const created = data?.[0];
+      if (created) setTasks((prev) => [created as Task, ...prev]);
+      return created;
     } catch (err) {
-      console.error('addTaskToSupabase error', err)
-      throw err
+      console.error('addTaskToSupabase error', err);
+      throw err;
     }
-  }
+  };
 
   const claimRewardViaRPC = async (userId: string, rewardId: string) => {
     try {
-      const { data, error } = await supabase.rpc('redeem_reward', { p_user: userId, p_reward: rewardId })
-      if (error) throw error
-      return data
+      const { data, error } = await supabase.rpc('redeem_reward', {
+        p_user: userId,
+        p_reward: rewardId,
+      });
+      if (error) throw error;
+      return data;
     } catch (err) {
-      console.error('claimRewardViaRPC error', err)
-      throw err
+      console.error('claimRewardViaRPC error', err);
+      throw err;
     }
-  }
-
+  };
 
   // ==================== FUNCIÓN PARA CREAR NOTIFICACIONES ====================
   const addNotification = (
@@ -871,12 +1021,22 @@ function App() {
     // Persist notification to Supabase (best-effort)
     (async () => {
       try {
-        if (!supabase) return
-        await supabase.from('notifications').insert([{ id: newNotification.id, user_id: options?.memberId || null, type: newNotification.type, message: newNotification.message, data: options ? JSON.stringify(options) : null, read: false, created_at: newNotification.date }])
+        if (!supabase) return;
+        await supabase.from('notifications').insert([
+          {
+            id: newNotification.id,
+            user_id: options?.memberId || null,
+            type: newNotification.type,
+            message: newNotification.message,
+            data: options ? JSON.stringify(options) : null,
+            read: false,
+            created_at: newNotification.date,
+          },
+        ]);
       } catch (err) {
-        console.warn('Failed to persist notification to Supabase', err)
+        console.warn('Failed to persist notification to Supabase', err);
       }
-    })()
+    })();
   };
 
   // ==================== DETECTOR DE NOTIFICACIONES AUTOMÁTICAS ====================
@@ -979,7 +1139,7 @@ function App() {
   }, [isDataLoaded, tasks, members]); // Re-evaluar cuando cambian las tareas o los miembros
 
   const addMember = (member: Pick<Member, 'name' | 'avatar' | 'color'>) => {
-    const tempId = `local-${Date.now()}-${Math.random().toString(36).substr(2, 6)}`
+    const tempId = `local-${Date.now()}-${Math.random().toString(36).substr(2, 6)}`;
     const newMember: Member = {
       ...member,
       id: tempId,
@@ -995,36 +1155,50 @@ function App() {
     // Persist to Supabase and replace temp id
     (async () => {
       try {
-        if (!supabase) return
-        const { data, error } = await supabase.from('users').insert([{ name: member.name, avatar: member.avatar, points: 0 }]).select()
-        if (error) throw error
-        const created = data?.[0]
+        if (!supabase) return;
+        const { data, error } = await supabase
+          .from('users')
+          .insert([{ name: member.name, avatar: member.avatar, points: 0 }])
+          .select();
+        if (error) throw error;
+        const created = data?.[0];
         if (created) {
-          setMembers((prev) => prev.map((m) => (m.id === tempId ? { ...m, id: created.id, points: created.points || 0 } : m)))
+          setMembers((prev) =>
+            prev.map((m) =>
+              m.id === tempId ? { ...m, id: created.id, points: created.points || 0 } : m
+            )
+          );
         }
       } catch (err) {
-        console.warn('addMember supabase failed', err)
+        console.warn('addMember supabase failed', err);
       }
-    })()
+    })();
   };
 
   const updateMember = (id: string, updates: Partial<Member>) => {
-    setMembers((prevMembers) => prevMembers.map((m: Member) => (m.id === id ? { ...m, ...updates } : m)));
+    setMembers((prevMembers) =>
+      prevMembers.map((m: Member) => (m.id === id ? { ...m, ...updates } : m))
+    );
     // Persist update to Supabase (best-effort)
     (async () => {
       try {
-        if (!supabase) return
-        await supabase.from('users').update({ name: updates.name, avatar: updates.avatar, points: updates.points }).eq('id', id)
+        if (!supabase) return;
+        await supabase
+          .from('users')
+          .update({ name: updates.name, avatar: updates.avatar, points: updates.points })
+          .eq('id', id);
       } catch (err) {
-        console.warn('updateMember supabase failed', err)
+        console.warn('updateMember supabase failed', err);
       }
-    })()
+    })();
   };
 
   const deleteMember = (id: string) => {
     setMembers((prevMembers) => prevMembers.filter((m: Member) => m.id !== id));
     // Unassign tasks from deleted member
-    setTasks((prevTasks) => prevTasks.map((t: Task) => (t.assignedTo === id ? { ...t, assignedTo: '' } : t)));
+    setTasks((prevTasks) =>
+      prevTasks.map((t: Task) => (t.assignedTo === id ? { ...t, assignedTo: '' } : t))
+    );
     // Si el usuario eliminado es el usuario actual, cambiar al primero disponible
     if (currentUserId === id) {
       const remainingMembers = members.filter((m) => m.id !== id);
@@ -1033,17 +1207,17 @@ function App() {
     // Delete in Supabase (best-effort)
     (async () => {
       try {
-        if (!supabase) return
-        await supabase.from('users').delete().eq('id', id)
+        if (!supabase) return;
+        await supabase.from('users').delete().eq('id', id);
       } catch (err) {
-        console.warn('deleteMember supabase failed', err)
+        console.warn('deleteMember supabase failed', err);
       }
-    })()
+    })();
   };
 
   const addTask = (task: Omit<Task, 'id' | 'createdAt'>) => {
     // Optimistic local creation with temporary id; will attempt to persist to Supabase
-    const tempId = `local-${Date.now()}-${Math.random().toString(36).substr(2, 6)}`
+    const tempId = `local-${Date.now()}-${Math.random().toString(36).substr(2, 6)}`;
     const newTask: Task = {
       ...task,
       id: tempId,
@@ -1059,16 +1233,21 @@ function App() {
     const recurrencia = task.recurrence ? `Recurrencia: ${task.recurrence}` : '';
     const puntos = typeof task.points === 'number' ? `Puntos: ${task.points}` : '';
     const detalles = [asignacion, fechaFin, recurrencia, puntos].filter(Boolean).join(' | ');
-    addActivity('task_created', currentUser?.id || '', `${creator} ha creado la tarea: "${task.title}". ${detalles}`, {
-      taskId: newTask.id,
-      taskTitle: task.title,
-      action: 'created',
-      createdBy: creator,
-      assignedTo: assignedMember ? assignedMember.name : null,
-      dueDate: task.dueDate,
-      recurrence: task.recurrence,
-      points: task.points,
-    });
+    addActivity(
+      'task_created',
+      currentUser?.id || '',
+      `${creator} ha creado la tarea: "${task.title}". ${detalles}`,
+      {
+        taskId: newTask.id,
+        taskTitle: task.title,
+        action: 'created',
+        createdBy: creator,
+        assignedTo: assignedMember ? assignedMember.name : null,
+        dueDate: task.dueDate,
+        recurrence: task.recurrence,
+        points: task.points,
+      }
+    );
 
     // Notificación de nueva tarea asignada (solo si está asignada a otra persona)
     if (assignedMember && assignedMember.id !== currentUser?.id) {
@@ -1082,15 +1261,17 @@ function App() {
     // Persist to Supabase; replace temporary task with DB-created task when available
     (async () => {
       try {
-        if (!supabase) return
-        const created = await addTaskToSupabase(task)
+        if (!supabase) return;
+        const created = await addTaskToSupabase(task);
         if (created && created.id) {
-          setTasks((prev) => prev.map((t) => (t.id === tempId ? ({ ...created, comments: [] } as Task) : t)))
+          setTasks((prev) =>
+            prev.map((t) => (t.id === tempId ? ({ ...created, comments: [] } as Task) : t))
+          );
         }
       } catch (err) {
-        console.warn('addTask supabase failed', err)
+        console.warn('addTask supabase failed', err);
       }
-    })()
+    })();
   };
 
   /**
@@ -1200,34 +1381,44 @@ function App() {
     // intentar la operación atómica via RPC `complete_task`.
     (async () => {
       try {
-        if (!supabase) return
+        if (!supabase) return;
         // Update task row
-        const { error: updateErr } = await supabase.from('tasks').update(updatesWithCompletedAt).eq('id', id)
+        const { error: updateErr } = await supabase
+          .from('tasks')
+          .update(updatesWithCompletedAt)
+          .eq('id', id);
         if (updateErr) {
-          console.warn('supabase update task failed', updateErr)
+          console.warn('supabase update task failed', updateErr);
         }
 
         // If the update included completion, run RPC to award points atomically
         if (updatesWithCompletedAt.status === 'completed' && taskToUpdate?.assignedTo) {
           try {
-            const { data: rpcData, error: rpcErr } = await supabase.rpc('complete_task', { p_user: taskToUpdate.assignedTo, p_task: id })
-            if (rpcErr) throw rpcErr
+            const { data: rpcData, error: rpcErr } = await supabase.rpc('complete_task', {
+              p_user: taskToUpdate.assignedTo,
+              p_task: id,
+            });
+            if (rpcErr) throw rpcErr;
             // rpcData expected { ok: true, user_points: <int>, task_points: <int> }
             if (rpcData && rpcData.ok) {
               // Update member points from RPC response if provided
-              const newPoints = rpcData.user_points
+              const newPoints = rpcData.user_points;
               if (typeof newPoints === 'number') {
-                setMembers((prev) => prev.map((m) => (m.id === taskToUpdate.assignedTo ? { ...m, points: newPoints } : m)))
+                setMembers((prev) =>
+                  prev.map((m) =>
+                    m.id === taskToUpdate.assignedTo ? { ...m, points: newPoints } : m
+                  )
+                );
               }
             }
           } catch (err) {
-            console.error('complete_task rpc failed', err)
+            console.error('complete_task rpc failed', err);
           }
         }
       } catch (err) {
-        console.error('persist updateTask failed', err)
+        console.error('persist updateTask failed', err);
       }
-    })()
+    })();
 
     // Luego, si se completó la tarea, actualizar el miembro (fuera del setState para evitar closures)
     if (
@@ -1463,12 +1654,12 @@ function App() {
     // Delete in Supabase (best-effort)
     (async () => {
       try {
-        if (!supabase) return
-        await supabase.from('tasks').delete().eq('id', id)
+        if (!supabase) return;
+        await supabase.from('tasks').delete().eq('id', id);
       } catch (err) {
-        console.warn('deleteTask supabase failed', err)
+        console.warn('deleteTask supabase failed', err);
       }
-    })()
+    })();
   };
 
   // Custom Routines CRUD
@@ -1479,43 +1670,63 @@ function App() {
     };
     setCustomRoutines((prev) => [...prev, newRoutine]);
     // Registrar actividad de rutina creada
-    addActivity('routine_executed', currentUser?.id || '', `Se ha creado la rutina "${routine.name}"`, {
-      routineId: newRoutine.id,
-      action: 'created',
-    });
+    addActivity(
+      'routine_executed',
+      currentUser?.id || '',
+      `Se ha creado la rutina "${routine.name}"`,
+      {
+        routineId: newRoutine.id,
+        action: 'created',
+      }
+    );
     // Persist to Supabase (best-effort)
     (async () => {
       try {
-        if (!supabase) return
-        const { data, error } = await supabase.from('task_templates').insert([{ name: routine.name, description: routine.description, metadata: routine.tasks }]).select()
-        if (error) throw error
-        const created = data?.[0]
+        if (!supabase) return;
+        const { data, error } = await supabase
+          .from('task_templates')
+          .insert([
+            { name: routine.name, description: routine.description, metadata: routine.tasks },
+          ])
+          .select();
+        if (error) throw error;
+        const created = data?.[0];
         if (created) {
           // replace temp id
-          setCustomRoutines((prev) => prev.map((r) => (r.id === newRoutine.id ? { ...r, id: created.id } : r)))
+          setCustomRoutines((prev) =>
+            prev.map((r) => (r.id === newRoutine.id ? { ...r, id: created.id } : r))
+          );
         }
       } catch (err) {
-        console.warn('addCustomRoutine supabase failed', err)
+        console.warn('addCustomRoutine supabase failed', err);
       }
-    })()
+    })();
   };
 
   const updateCustomRoutine = (id: string, updates: Partial<TaskTemplate>) => {
     setCustomRoutines((prev) => prev.map((r) => (r.id === id ? { ...r, ...updates } : r)));
     // Registrar actividad de rutina editada
-    addActivity('routine_executed', currentUser?.id || '', `Se ha editado la rutina "${updates.name || ''}"`, {
-      routineId: id,
-      action: 'edited',
-    });
+    addActivity(
+      'routine_executed',
+      currentUser?.id || '',
+      `Se ha editado la rutina "${updates.name || ''}"`,
+      {
+        routineId: id,
+        action: 'edited',
+      }
+    );
     // Persist update
     (async () => {
       try {
-        if (!supabase) return
-        await supabase.from('task_templates').update({ name: updates.name, description: updates.description, metadata: updates.tasks }).eq('id', id)
+        if (!supabase) return;
+        await supabase
+          .from('task_templates')
+          .update({ name: updates.name, description: updates.description, metadata: updates.tasks })
+          .eq('id', id);
       } catch (err) {
-        console.warn('updateCustomRoutine supabase failed', err)
+        console.warn('updateCustomRoutine supabase failed', err);
       }
-    })()
+    })();
   };
 
   const deleteCustomRoutine = (id: string) => {
@@ -1528,45 +1739,63 @@ function App() {
     // Delete in Supabase
     (async () => {
       try {
-        if (!supabase) return
-        await supabase.from('task_templates').delete().eq('id', id)
+        if (!supabase) return;
+        await supabase.from('task_templates').delete().eq('id', id);
       } catch (err) {
-        console.warn('deleteCustomRoutine supabase failed', err)
+        console.warn('deleteCustomRoutine supabase failed', err);
       }
-    })()
+    })();
   };
 
   const addReward = (reward: Omit<Reward, 'id'>) => {
-    const tempId = `local-${Date.now()}-${Math.random().toString(36).slice(2,6)}`
-    const newReward: Reward = { ...reward, id: tempId }
-    setRewards((prev) => [...prev, newReward])
-    addActivity('reward_redeemed', currentUser?.id || '', `Se ha creado la recompensa "${reward.title}"`, { rewardId: newReward.id, action: 'created' })
-    ;(async () => {
+    const tempId = `local-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const newReward: Reward = { ...reward, id: tempId };
+    setRewards((prev) => [...prev, newReward]);
+    addActivity(
+      'reward_redeemed',
+      currentUser?.id || '',
+      `Se ha creado la recompensa "${reward.title}"`,
+      { rewardId: newReward.id, action: 'created' }
+    );
+    (async () => {
       try {
-        if (!supabase) return
-        const { data, error } = await supabase.from('rewards').insert([{ title: reward.title, description: reward.description, points_cost: reward.pointsCost, icon: reward.icon }]).select()
-        if (error) throw error
-        const created = data?.[0]
+        if (!supabase) return;
+        const { data, error } = await supabase
+          .from('rewards')
+          .insert([
+            {
+              title: reward.title,
+              description: reward.description,
+              points_cost: reward.pointsCost,
+              icon: reward.icon,
+            },
+          ])
+          .select();
+        if (error) throw error;
+        const created = data?.[0];
         if (created) {
-          setRewards((prev) => prev.map((r) => (r.id === tempId ? { ...r, id: created.id } : r)))
+          setRewards((prev) => prev.map((r) => (r.id === tempId ? { ...r, id: created.id } : r)));
         }
       } catch (err) {
-        console.warn('addReward supabase failed', err)
+        console.warn('addReward supabase failed', err);
       }
-    })()
+    })();
   };
 
   const deleteReward = (id: string) => {
-    setRewards((prev) => prev.filter((r: Reward) => r.id !== id))
-    addActivity('reward_redeemed', currentUser?.id || '', `Se ha eliminado una recompensa`, { rewardId: id, action: 'deleted' })
-    ;(async () => {
+    setRewards((prev) => prev.filter((r: Reward) => r.id !== id));
+    addActivity('reward_redeemed', currentUser?.id || '', `Se ha eliminado una recompensa`, {
+      rewardId: id,
+      action: 'deleted',
+    });
+    (async () => {
       try {
-        if (!supabase) return
-        await supabase.from('rewards').delete().eq('id', id)
+        if (!supabase) return;
+        await supabase.from('rewards').delete().eq('id', id);
       } catch (err) {
-        console.warn('deleteReward supabase failed', err)
+        console.warn('deleteReward supabase failed', err);
       }
-    })()
+    })();
   };
 
   const redeemReward = (rewardId: string, memberId: string) => {
@@ -1580,7 +1809,7 @@ function App() {
       );
       setMembers(updatedMembers);
 
-      const tempRedemptionId = `local-${Date.now()}-${Math.random().toString(36).slice(2,8)}`
+      const tempRedemptionId = `local-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
       const redemption: RewardRedemption = {
         id: tempRedemptionId,
         rewardId: reward.id,
@@ -1601,33 +1830,61 @@ function App() {
       localStorage.setItem('homely_redemptions', JSON.stringify(updatedRedemptions));
 
       // Register activity and notification locally
-      addActivity('reward_redeemed', memberId, `${member.name} canjeó "${reward.title}" por ${reward.pointsCost} puntos ${reward.icon}`, { rewardId, rewardTitle: reward.title, pointsCost: reward.pointsCost, rewardIcon: reward.icon });
-      addNotification('reward_redeemed', `🎁 ${member.name} canjeó "${reward.title}" ${reward.icon}`, { memberId, rewardId, actionUrl: 'rewards' });
+      addActivity(
+        'reward_redeemed',
+        memberId,
+        `${member.name} canjeó "${reward.title}" por ${reward.pointsCost} puntos ${reward.icon}`,
+        {
+          rewardId,
+          rewardTitle: reward.title,
+          pointsCost: reward.pointsCost,
+          rewardIcon: reward.icon,
+        }
+      );
+      addNotification(
+        'reward_redeemed',
+        `🎁 ${member.name} canjeó "${reward.title}" ${reward.icon}`,
+        { memberId, rewardId, actionUrl: 'rewards' }
+      );
 
       // Attempt to perform atomic redemption via RPC; on failure revert local changes
       (async () => {
         try {
-          if (!supabase) return
-          const result = await claimRewardViaRPC(memberId, reward.id)
+          if (!supabase) return;
+          const result = await claimRewardViaRPC(memberId, reward.id);
           // Expect result to be jsonb { ok: true, redemption_id: uuid }
-          const ok = result?.ok ?? result === true
+          const ok = result?.ok ?? result === true;
           if (ok && result.redemption_id) {
             // Replace temp redemption id with real id
-            setRedemptions((prev) => prev.map((r) => (r.id === tempRedemptionId ? { ...r, id: result.redemption_id, status: 'pending' } : r)))
+            setRedemptions((prev) =>
+              prev.map((r) =>
+                r.id === tempRedemptionId
+                  ? { ...r, id: result.redemption_id, status: 'pending' }
+                  : r
+              )
+            );
           } else {
             // Revert: restore previous members and remove temp redemption
-            setMembers((prev) => prev.map((m) => (m.id === memberId ? { ...m, points: m.points + reward.pointsCost } : m)))
-            setRedemptions((prev) => prev.filter((r) => r.id !== tempRedemptionId))
-            alert('No se pudo canjear la recompensa: ' + (result?.error || 'error desconocido'))
+            setMembers((prev) =>
+              prev.map((m) =>
+                m.id === memberId ? { ...m, points: m.points + reward.pointsCost } : m
+              )
+            );
+            setRedemptions((prev) => prev.filter((r) => r.id !== tempRedemptionId));
+            alert('No se pudo canjear la recompensa: ' + (result?.error || 'error desconocido'));
           }
         } catch (err) {
-          console.error('redeemReward rpc error', err)
+          console.error('redeemReward rpc error', err);
           // Revert local optimistic update
-          setMembers((prev) => prev.map((m) => (m.id === memberId ? { ...m, points: m.points + reward.pointsCost } : m)))
-          setRedemptions((prev) => prev.filter((r) => r.id !== tempRedemptionId))
-          alert('Error al canjear la recompensa. Intenta nuevamente.')
+          setMembers((prev) =>
+            prev.map((m) =>
+              m.id === memberId ? { ...m, points: m.points + reward.pointsCost } : m
+            )
+          );
+          setRedemptions((prev) => prev.filter((r) => r.id !== tempRedemptionId));
+          alert('Error al canjear la recompensa. Intenta nuevamente.');
         }
-      })()
+      })();
 
       return true;
     }
@@ -1638,51 +1895,53 @@ function App() {
     setRedemptions((prev) => prev.map((r) => (r.id === redemptionId ? { ...r, status } : r)));
     (async () => {
       try {
-        if (!supabase) return
-        await supabase.from('reward_redemptions').update({ status }).eq('id', redemptionId)
+        if (!supabase) return;
+        await supabase.from('reward_redemptions').update({ status }).eq('id', redemptionId);
       } catch (err) {
-        console.warn('updateRedemptionStatus supabase failed', err)
+        console.warn('updateRedemptionStatus supabase failed', err);
       }
-    })()
+    })();
   };
 
   const markNotificationAsRead = (id: string) => {
-    setNotifications((prev) => prev.map((n: Notification) => (n.id === id ? { ...n, read: true } : n)));
+    setNotifications((prev) =>
+      prev.map((n: Notification) => (n.id === id ? { ...n, read: true } : n))
+    );
     (async () => {
       try {
-        if (!supabase) return
-        await supabase.from('notifications').update({ read: true }).eq('id', id)
+        if (!supabase) return;
+        await supabase.from('notifications').update({ read: true }).eq('id', id);
       } catch (err) {
-        console.warn('markNotificationAsRead supabase failed', err)
+        console.warn('markNotificationAsRead supabase failed', err);
       }
-    })()
+    })();
   };
 
   const markAllNotificationsAsRead = () => {
     setNotifications((prev) => prev.map((n: Notification) => ({ ...n, read: true })));
     (async () => {
       try {
-        if (!supabase) return
+        if (!supabase) return;
         // Bulk update: mark notifications for current user as read
         if (currentUserId) {
-          await supabase.from('notifications').update({ read: true }).eq('user_id', currentUserId)
+          await supabase.from('notifications').update({ read: true }).eq('user_id', currentUserId);
         }
       } catch (err) {
-        console.warn('markAllNotificationsAsRead supabase failed', err)
+        console.warn('markAllNotificationsAsRead supabase failed', err);
       }
-    })()
+    })();
   };
 
   const deleteNotification = (id: string) => {
     setNotifications((prev) => prev.filter((n: Notification) => n.id !== id));
     (async () => {
       try {
-        if (!supabase) return
-        await supabase.from('notifications').delete().eq('id', id)
+        if (!supabase) return;
+        await supabase.from('notifications').delete().eq('id', id);
       } catch (err) {
-        console.warn('deleteNotification supabase failed', err)
+        console.warn('deleteNotification supabase failed', err);
       }
-    })()
+    })();
   };
 
   const clearOldNotifications = () => {
@@ -1690,14 +1949,18 @@ function App() {
     setNotifications((prev) => prev.filter((n: Notification) => !n.read));
     (async () => {
       try {
-        if (!supabase) return
+        if (!supabase) return;
         if (currentUserId) {
-          await supabase.from('notifications').delete().eq('user_id', currentUserId).eq('read', true)
+          await supabase
+            .from('notifications')
+            .delete()
+            .eq('user_id', currentUserId)
+            .eq('read', true);
         }
       } catch (err) {
-        console.warn('clearOldNotifications supabase failed', err)
+        console.warn('clearOldNotifications supabase failed', err);
       }
-    })()
+    })();
   };
 
   const handleNotificationClick = (notification: Notification) => {
